@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가고 싶은 세계 지도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 위에 테마 태그 필터, 지도가 주인공, 오른쪽(좁으면 아래)에 장소 목록과 장소 카드 */
+:root {
+  --bg: #eef1f0;
+  --surface: #ffffff;
+  --fg: #1d2a2e;
+  --muted: #5d6b6f;
+  --line: #d3dad8;
+  --ocean: #dfe8ea;
+  --land: #f7f8f5;
+  --land-line: #b9c4c2;
+  --accent: #1f5f73;
+  --accent-fg: #ffffff;
+  --pin: #c8261a;
+  --pin-tv: #0b3f8c;
+  --pin-ring: #ffffff;
+  --chip: #e4eef0;
+  --water: #6fa3b8;
+  --water-fill: #cfe2e8;
+  --city: #111a1d;
+  --unesco: #7a5b12;
+  --unesco-bg: #f6ecd2;
+  --unesco2: #2f6b3a;
+  --unesco2-bg: #dff0e1;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12191b; --surface: #1a2326; --fg: #e3eaeb; --muted: #95a4a7; --line: #2c393c;
+    --ocean: #16252a; --land: #26343a; --land-line: #3d5056; --accent: #7cc1d4; --accent-fg: #0f1a1d;
+    --pin: #ff7a5c; --pin-tv: #6fa8e0; --pin-ring: #12191b; --chip: #22343a;
+    --water: #3f6b78; --water-fill: #1d3238; --city: #c9d4d6;
+    --unesco: #e8c97a; --unesco-bg: #3a3220; --unesco2: #9fd6a6; --unesco2-bg: #1f3324; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12191b; --surface: #1a2326; --fg: #e3eaeb; --muted: #95a4a7; --line: #2c393c;
+  --ocean: #16252a; --land: #26343a; --land-line: #3d5056; --accent: #7cc1d4; --accent-fg: #0f1a1d;
+  --pin: #ff7a5c; --pin-tv: #6fa8e0; --pin-ring: #12191b; --chip: #22343a;
+  --water: #3f6b78; --water-fill: #1d3238; --city: #c9d4d6;
+  --unesco: #e8c97a; --unesco-bg: #3a3220; --unesco2: #9fd6a6; --unesco2-bg: #1f3324; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 32px;
+}
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 { font-size: 1.6rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.stats { font-family: var(--font-data); font-size: 0.82rem; color: var(--muted); display: flex; gap: 16px; font-variant-numeric: tabular-nums; }
+.stats b { color: var(--fg); font-weight: 500; }
+.stats table { border-collapse: collapse; }
+.stats th, .stats td { padding: 1px 0 1px 14px; text-align: right; font-weight: 400; }
+.stats th[scope="row"], .stats thead th:first-child { text-align: left; padding-left: 0; font-family: var(--font-body); }
+.stats td { color: var(--fg); font-weight: 500; }
+.stats tr.total th, .stats tr.total td { border-top: 1px solid var(--line); font-weight: 700; color: var(--fg); }
+.pilot { font-size: 0.85rem; color: var(--muted); margin: 0; }
+
+/* 테마 태그 필터 */
+.filters { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.filters-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.filters-head p { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.filters-head b { color: var(--fg); }
+.clear { font: inherit; font-size: 0.8rem; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; }
+.clear[hidden] { display: none; }
+.tag-groups { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.tag-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.tag-group-label { font-size: 0.72rem; letter-spacing: 0.06em; color: var(--muted); margin-right: 2px; }
+.tag {
+  font: inherit; font-size: 0.82rem; border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  border-radius: 999px; padding: 3px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline;
+}
+.tag .n { font-family: var(--font-data); font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tag:hover:not(:disabled) { border-color: var(--accent); }
+.tag[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.tag[aria-pressed="true"] .n { color: var(--accent-fg); }
+.tag:disabled { opacity: 0.45; cursor: default; }
+.tag.unesco:not([aria-pressed="true"]) { background: var(--unesco-bg); color: var(--unesco); border-color: transparent; }
+.tag.unesco2:not([aria-pressed="true"]) { background: var(--unesco2-bg); color: var(--unesco2); border-color: transparent; }
+.tag.tv:not([aria-pressed="true"]) { border-style: dashed; }
+
+/* 나라·장소 찾기 */
+.search { position: relative; max-width: 420px; }
+.search input { width: 100%; font: inherit; font-size: 0.9rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
+.search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search ul { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; max-height: 320px; overflow-y: auto; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.search li button { width: 100%; text-align: left; font: inherit; font-size: 0.88rem; color: var(--fg); background: none; border: none; border-radius: 6px; padding: 5px 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.search li button:hover, .search li button.on { background: var(--chip); }
+.search li .k { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.search .none { font-size: 0.85rem; color: var(--muted); padding: 5px 8px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.mapbox { background: var(--ocean); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; position: relative; }
+#map { width: 100%; height: min(72vh, 640px); min-height: 360px; }
+.mapnote { position: absolute; left: 12px; bottom: 10px; font-size: 0.75rem; color: var(--muted); font-family: var(--font-data); pointer-events: none; }
+.maptools { position: absolute; right: 10px; top: 10px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100% - 20px); }
+.maptools button { font: inherit; font-size: 0.8rem; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.maptools button:hover { border-color: var(--accent); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+aside { display: grid; gap: 12px; min-width: 0; }
+.list { display: grid; gap: 12px; max-height: 340px; overflow-y: auto; padding-right: 2px; }
+.country { display: grid; gap: 6px; }
+.group-title { font-size: 0.75rem; letter-spacing: 0.06em; color: var(--muted); margin: 0; }
+.place {
+  display: grid; grid-template-columns: 10px minmax(0, 1fr); align-items: start; gap: 4px 10px;
+  text-align: left; font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 9px 12px; cursor: pointer;
+}
+.place:hover { border-color: var(--accent); }
+.place[aria-pressed="true"] { border-color: var(--pin); box-shadow: inset 3px 0 0 var(--pin); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pin); margin-top: 7px; }
+.dot.tv { background: var(--pin-tv); }
+.legend { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--pin); }
+.legend i.tv { background: var(--pin-tv); }
+.eps { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+.eps li { margin: 2px 0; }
+.eps .t { color: var(--muted); }
+.eps .ep-desc { display: inline-block; margin-top: 2px; font-size: 12px; line-height: 1.5; white-space: pre-line; }
+.place .nm { font-weight: 500; }
+.place .sub { grid-column: 2; font-size: 0.8rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.empty { font-size: 0.85rem; color: var(--muted); margin: 0; padding: 8px 2px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.card h2 { font-size: 1.25rem; margin: 0; text-wrap: balance; }
+.crumb { font-size: 0.8rem; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-block; font-size: 0.78rem; background: var(--chip); color: var(--fg); border-radius: 999px; padding: 2px 10px; }
+.chip.unesco { background: var(--unesco-bg); color: var(--unesco); font-weight: 500; }
+.chip.unesco2 { background: var(--unesco2-bg); color: var(--unesco2); font-weight: 500; }
+.why { margin: 0; font-size: 0.92rem; }
+.badge { font-size: 0.7rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-left: 6px; white-space: nowrap; }
+.meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 0.85rem; margin: 0; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.meta a { color: var(--accent); }
+.memos { display: grid; gap: 8px; }
+.memo-h { font-size: 0.8rem; color: var(--muted); margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.memo-h b { color: var(--fg); font-weight: 500; }
+.memo { white-space: pre-wrap; background: var(--bg); border-radius: 8px; padding: 10px 12px; font-size: 0.88rem; margin: 0; overflow-wrap: anywhere; }
+.todo { margin: 0; font-size: 0.88rem; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.date { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>가고 싶은 세계 지도</h1>
+    <div class="stats" id="stats"></div>
+  </header>
+  <p class="pilot"><span class="legend"><i></i>내 메모</span> iCloud 메모 › 여행 › 해외의 가고 싶은 곳 · 테마와 "왜 좋은지"는 웹 검색으로 확인해 정리했어요 (2026-11-01 기준).<br><span class="legend"><i class="tv"></i>여행 방송</span> 방송에서 소개한 곳 (<span id="pg-list">DB 기준</span>) · 메모와 같은 곳은 하나의 핀으로 합쳐 방송 색으로 표시했어요. 모든 데이터는 DB에서 만들어요.</p>
+
+  <section class="filters" aria-label="테마로 찾기">
+    <div class="filters-head">
+      <p id="filter-status">테마를 고르면 그 테마를 <b>모두</b> 가진 장소만 지도에 남아요.</p>
+      <button type="button" class="clear" id="btn-clear" hidden>선택 해제</button>
+    </div>
+    <div class="tag-groups" id="tags"></div>
+  </section>
+
+  <div class="search" role="search">
+    <input id="q" type="search" placeholder="나라, 장소, 회차 제목으로 찾기 (예: 스페인, 바르셀로나, 비밀 휴양지)" aria-label="나라, 장소, 회차 제목으로 찾기" autocomplete="off">
+    <ul id="q-results" hidden></ul>
+  </div>
+
+  <div class="main">
+    <div class="mapbox">
+      <div id="map" role="img" aria-label="가고 싶은 곳이 핀으로 표시된 세계 지도"></div>
+      <div class="maptools" id="maptools"></div>
+      <div class="mapnote">확대할수록 도·호수가 더 보여요 · 세부 지도: Natural Earth</div>
+    </div>
+
+    <aside>
+      <div class="list" id="list"></div>
+      <div class="card" id="card" aria-live="polite"><p class="empty">장소 정보를 불러오는 중이에요…</p></div>
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/echarts@4.9.0/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/js/world.js"></script>
+<script>
+// 지도 데이터(영문 이름) → 한국어 나라 이름
+const KO = {
+  "Afghanistan":"아프가니스탄","Aland":"올란드 제도","Albania":"알바니아","Algeria":"알제리","American Samoa":"아메리칸사모아",
+  "Andorra":"안도라","Angola":"앙골라","Antigua and Barb.":"앤티가 바부다","Argentina":"아르헨티나","Armenia":"아르메니아",
+  "Australia":"호주","Austria":"오스트리아","Azerbaijan":"아제르바이잔","Bahamas":"바하마","Bahrain":"바레인",
+  "Bangladesh":"방글라데시","Barbados":"바베이도스","Belarus":"벨라루스","Belgium":"벨기에","Belize":"벨리즈",
+  "Benin":"베냉","Bermuda":"버뮤다","Bhutan":"부탄","Bolivia":"볼리비아","Bosnia and Herz.":"보스니아 헤르체고비나",
+  "Botswana":"보츠와나","Br. Indian Ocean Ter.":"영국령 인도양 지역","Brazil":"브라질","Brunei":"브루나이","Bulgaria":"불가리아",
+  "Burkina Faso":"부르키나파소","Burundi":"부룬디","Cambodia":"캄보디아","Cameroon":"카메룬","Canada":"캐나다",
+  "Cape Verde":"카보베르데","Cayman Is.":"케이맨 제도","Central African Rep.":"중앙아프리카공화국","Chad":"차드","Chile":"칠레",
+  "China":"중국","Colombia":"콜롬비아","Comoros":"코모로","Congo":"콩고","Costa Rica":"코스타리카",
+  "Côte d'Ivoire":"코트디부아르","Croatia":"크로아티아","Cuba":"쿠바","Curaçao":"퀴라소","Cyprus":"키프로스",
+  "Czech Rep.":"체코","Dem. Rep. Congo":"콩고민주공화국","Dem. Rep. Korea":"북한","Denmark":"덴마크","Djibouti":"지부티",
+  "Dominica":"도미니카 연방","Dominican Rep.":"도미니카공화국","Ecuador":"에콰도르","Egypt":"이집트","El Salvador":"엘살바도르",
+  "Eq. Guinea":"적도기니","Eritrea":"에리트레아","Estonia":"에스토니아","Ethiopia":"에티오피아","Faeroe Is.":"페로 제도",
+  "Falkland Is.":"포클랜드 제도","Fiji":"피지","Finland":"핀란드","Fr. Polynesia":"프랑스령 폴리네시아","Fr. S. Antarctic Lands":"프랑스령 남방 지역",
+  "France":"프랑스","Gabon":"가봉","Gambia":"감비아","Georgia":"조지아","Germany":"독일",
+  "Ghana":"가나","Greece":"그리스","Greenland":"그린란드","Grenada":"그레나다","Guam":"괌",
+  "Guatemala":"과테말라","Guinea":"기니","Guinea-Bissau":"기니비사우","Guyana":"가이아나","Haiti":"아이티",
+  "Heard I. and McDonald Is.":"허드 맥도널드 제도","Honduras":"온두라스","Hungary":"헝가리","Iceland":"아이슬란드","India":"인도",
+  "Indonesia":"인도네시아","Iran":"이란","Iraq":"이라크","Ireland":"아일랜드","Isle of Man":"맨섬",
+  "Israel":"이스라엘","Italy":"이탈리아","Jamaica":"자메이카","Japan":"일본","Jersey":"저지섬",
+  "Jordan":"요르단","Kazakhstan":"카자흐스탄","Kenya":"케냐","Kiribati":"키리바시","Korea":"대한민국",
+  "Kuwait":"쿠웨이트","Kyrgyzstan":"키르기스스탄","Lao PDR":"라오스","Latvia":"라트비아","Lebanon":"레바논",
+  "Lesotho":"레소토","Liberia":"라이베리아","Libya":"리비아","Liechtenstein":"리히텐슈타인","Lithuania":"리투아니아",
+  "Luxembourg":"룩셈부르크","Macedonia":"북마케도니아","Madagascar":"마다가스카르","Malawi":"말라위","Malaysia":"말레이시아",
+  "Mali":"말리","Malta":"몰타","Mauritania":"모리타니","Mauritius":"모리셔스","Mexico":"멕시코",
+  "Micronesia":"미크로네시아","Moldova":"몰도바","Mongolia":"몽골","Montenegro":"몬테네그로","Montserrat":"몬트세랫",
+  "Morocco":"모로코","Mozambique":"모잠비크","Myanmar":"미얀마","N. Cyprus":"북키프로스","N. Mariana Is.":"북마리아나 제도",
+  "Namibia":"나미비아","Nepal":"네팔","Netherlands":"네덜란드","New Caledonia":"뉴칼레도니아","New Zealand":"뉴질랜드",
+  "Nicaragua":"니카라과","Niger":"니제르","Nigeria":"나이지리아","Niue":"니우에","Norway":"노르웨이",
+  "Oman":"오만","Pakistan":"파키스탄","Palau":"팔라우","Palestine":"팔레스타인","Panama":"파나마",
+  "Papua New Guinea":"파푸아뉴기니","Paraguay":"파라과이","Peru":"페루","Philippines":"필리핀","Poland":"폴란드",
+  "Portugal":"포르투갈","Puerto Rico":"푸에르토리코","Qatar":"카타르","Romania":"루마니아","Russia":"러시아",
+  "Rwanda":"르완다","S. Geo. and S. Sandw. Is.":"사우스조지아 사우스샌드위치 제도","S. Sudan":"남수단","Saint Helena":"세인트헬레나","Saint Lucia":"세인트루시아",
+  "Samoa":"사모아","São Tomé and Principe":"상투메 프린시페","Saudi Arabia":"사우디아라비아","Senegal":"세네갈","Serbia":"세르비아",
+  "Seychelles":"세이셸","Siachen Glacier":"시아첸 빙하","Sierra Leone":"시에라리온","Singapore":"싱가포르","Slovakia":"슬로바키아",
+  "Slovenia":"슬로베니아","Solomon Is.":"솔로몬 제도","Somalia":"소말리아","South Africa":"남아프리카공화국","Spain":"스페인",
+  "Sri Lanka":"스리랑카","St. Pierre and Miquelon":"생피에르 미클롱","St. Vin. and Gren.":"세인트빈센트 그레나딘","Sudan":"수단","Suriname":"수리남",
+  "Swaziland":"에스와티니","Sweden":"스웨덴","Switzerland":"스위스","Syria":"시리아","Tajikistan":"타지키스탄",
+  "Tanzania":"탄자니아","Thailand":"태국","Timor-Leste":"동티모르","Togo":"토고","Tonga":"통가",
+  "Trinidad and Tobago":"트리니다드 토바고","Tunisia":"튀니지","Turkey":"튀르키예","Turkmenistan":"투르크메니스탄","Turks and Caicos Is.":"터크스 케이커스 제도",
+  "U.S. Virgin Is.":"미국령 버진아일랜드","Uganda":"우간다","Ukraine":"우크라이나","United Arab Emirates":"아랍에미리트","United Kingdom":"영국",
+  "United States":"미국","Uruguay":"우루과이","Uzbekistan":"우즈베키스탄","Vanuatu":"바누아투","Venezuela":"베네수엘라",
+  "Vietnam":"베트남","W. Sahara":"서사하라","Yemen":"예멘","Zambia":"잠비아","Zimbabwe":"짐바브웨"
+};
+
+// 세계 전체를 볼 때도 보이는 큰 나라 (확대할수록 더 많은 이름이 나타남)
+const TIER1 = new Set(["Russia","Canada","United States","China","Brazil","Australia","India","Argentina","Kazakhstan","Algeria",
+  "Dem. Rep. Congo","Greenland","Saudi Arabia","Mexico","Indonesia","Sudan","Libya","Iran","Mongolia","Peru","Chad","Niger",
+  "Angola","Mali","South Africa","Colombia","Ethiopia","Bolivia","Mauritania","Egypt","Tanzania","Nigeria","Venezuela",
+  "Namibia","Pakistan","Mozambique","Turkey","Chile","Zambia","Myanmar","Afghanistan","Somalia","Madagascar","Ukraine",
+  "Kenya","France","Spain","Sweden","Norway","Finland","Japan","Thailand","Turkmenistan","Uzbekistan","Iraq","Germany",
+  "Poland","United Kingdom","Italy","Philippines","Vietnam","Malaysia","Papua New Guinea","New Zealand","Botswana",
+  "Central African Rep.","Cameroon","Yemen","Oman","Paraguay","Ecuador","Morocco","Korea","Iceland"]);
+// 아주 작은 나라·섬 (많이 확대했을 때만 표시)
+const TINY = new Set(["Aland","American Samoa","Andorra","Antigua and Barb.","Bahrain","Barbados","Bermuda","Br. Indian Ocean Ter.",
+  "Cape Verde","Cayman Is.","Comoros","Curaçao","Dominica","Faeroe Is.","Grenada","Guam","Heard I. and McDonald Is.",
+  "Isle of Man","Jersey","Kiribati","Liechtenstein","Malta","Mauritius","Micronesia","Montserrat","N. Mariana Is.","Niue",
+  "Palau","Saint Helena","Saint Lucia","Samoa","São Tomé and Principe","Seychelles","Siachen Glacier","Singapore",
+  "St. Pierre and Miquelon","St. Vin. and Gren.","Tonga","Turks and Caicos Is.","U.S. Virgin Is.","S. Geo. and S. Sandw. Is.",
+  "Fr. S. Antarctic Lands","Luxembourg","Palestine","N. Cyprus","Brunei","Trinidad and Tobago","Timor-Leste"]);
+const labelTier = (z) => (z < 2.2 ? 1 : z < 5 ? 2 : 3);
+const showLabel = (en, tier) => tier === 3 || (tier === 2 ? !TINY.has(en) : TIER1.has(en));
+
+// 지역 바로가기 (지도 오른쪽 위 버튼)
+const REGION_VIEWS = [
+  { label: "동남아", center: [111, 8], zoom: 4 },
+  { label: "아시아", center: [95, 30], zoom: 2.4 },
+  { label: "코카서스", center: [46.2, 41.0], zoom: 14 },
+  { label: "유럽", center: [10, 45], zoom: 5 },
+  { label: "아메리카", center: [-80, 5], zoom: 1.8 },
+  { label: "세계", center: [20, 25], zoom: 1.15 }
+];
+// 지역별 세부 지도 파일과 범위 [서, 남, 동, 북]. 확대한 화면의 중심이 범위 안에 들어오면 그때 불러옴
+const DETAIL_FILES = [
+  { file: "detail_seasia.json", bbox: [92, -11, 130, 24] },
+  { file: "detail_caucasus.json", bbox: [37, 37, 52, 45] },
+  { file: "detail_europe.json", bbox: [-10.5, 35, 30, 61.5] }
+];
+const A3 = { "필리핀": "PHL", "베트남": "VNM", "태국": "THA", "인도네시아": "IDN", "말레이시아": "MYS", "라오스": "LAO", "캄보디아": "KHM",
+  "조지아": "GEO", "아르메니아": "ARM", "아제르바이잔": "AZE",
+  "그리스": "GRC", "노르웨이": "NOR", "룩셈부르크": "LUX", "몬테네그로": "MNE", "스위스": "CHE", "스페인": "ESP", "이탈리아": "ITA",
+  "크로아티아": "HRV", "포르투갈": "PRT" };
+
+let DATA = { tags: [], places: [] };
+let DETAIL = null;
+let selected = null;
+let selCountry = null;           // 지도에서 고른 나라 (world.js 영문 이름)
+const EN_OF = Object.fromEntries(Object.entries(KO).map(([en, ko]) => [ko, en]));
+let active = new Set();          // 고른 테마 태그
+let view = { ...REGION_VIEWS[0] };
+
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// 유네스코 태그 색: 세계유산 3종 = 금색(unesco), 세계지질공원·생물권보전지역(세계유산과 별개 제도) = 초록(unesco2)
+const HERITAGE = new Set(["세계문화유산", "세계자연유산", "세계복합유산"]);
+const UNESCO_OTHER = new Set(["세계지질공원", "생물권보전지역"]);
+const isUnesco = (t) => HERITAGE.has(t) || UNESCO_OTHER.has(t);
+const unescoCls = (t) => (HERITAGE.has(t) ? " unesco" : UNESCO_OTHER.has(t) ? " unesco2" : "");
+
+// 고른 태그를 모두 가진 장소
+const visiblePlaces = () => DATA.places.filter((p) => [...active].every((t) => p.tags.includes(t)));
+
+// 필터 태그 목록 (출처 태그는 데이터의 프로그램 목록에서 자동으로 추가)
+const TAG_DEFS = [
+  { id: "세계문화유산", group: "유네스코 등재", desc: "유네스코 세계유산(문화)에 정식 등재된 곳" },
+  { id: "세계자연유산", group: "유네스코 등재", desc: "유네스코 세계유산(자연)에 정식 등재된 곳" },
+  { id: "세계복합유산", group: "유네스코 등재", desc: "유네스코 세계유산(복합: 문화+자연)에 정식 등재된 곳" },
+  { id: "세계지질공원", group: "유네스코 등재", desc: "유네스코 세계지질공원 (세계유산과는 별개 제도)" },
+  { id: "생물권보전지역", group: "유네스코 등재", desc: "유네스코 생물권보전지역 (세계유산과는 별개 제도)" },
+  { id: "역사", group: "볼거리" }, { id: "자연경관", group: "볼거리" }, { id: "바다·해변", group: "볼거리" },
+  { id: "섬", group: "볼거리" }, { id: "산·트레킹", group: "볼거리" }, { id: "호수·강", group: "볼거리" },
+  { id: "도시·미식", group: "볼거리" }, { id: "축제", group: "볼거리" },
+  { id: "휴양", group: "즐길 거리" }, { id: "이색숙소", group: "즐길 거리" }, { id: "액티비티", group: "즐길 거리" },
+  { id: "가족여행", group: "여행 방식" }, { id: "한달살기", group: "여행 방식" }
+];
+// 메모 출처 태그 이름 (방송에 안 나오고 메모에만 있는 곳)
+const MEMO_TAG = "메모";
+
+// 현황: 메모와 방송이 겹치는 곳은 방송 쪽으로 셈(방송이 여러 개면 각 방송 줄에 모두 셈). 나라는 지도 나라(countryEn) 기준
+function renderStats() {
+  const ps = DATA.places;
+  const row = (label, list) => {
+    const c = new Set(list.map((p) => p.countryEn)).size;
+    const done = list.filter((p) => p.why).length;
+    return `<tr><th scope="row">${esc(label)}</th><td>${c}</td><td>${list.length}</td><td>${done}</td></tr>`;
+  };
+  $("stats").innerHTML = `<table>
+    <thead><tr><th scope="col">구분</th><th scope="col">나라</th><th scope="col">장소</th><th scope="col">조사완료</th></tr></thead>
+    <tbody>
+      ${row("[메모]", ps.filter((p) => p.kind !== "tv"))}
+      ${DATA.programs.map((pg) => row(`[${pg}]`, ps.filter((p) => p.sources.includes(pg)))).join("")}
+      ${row("전체(중복제외)", ps).replace("<tr>", '<tr class="total">')}
+    </tbody></table>`;
+}
+
+function renderTags() {
+  const vis = visiblePlaces();
+  const groups = [];
+  DATA.tags.forEach((t) => {
+    let g = groups.find((x) => x.name === t.group);
+    if (!g) groups.push((g = { name: t.group, tags: [] }));
+    g.tags.push(t);
+  });
+  $("tags").innerHTML = groups.map((g) => `
+    <div class="tag-group" role="group" aria-label="${esc(g.name)}">
+      <span class="tag-group-label">${esc(g.name)}</span>
+      ${g.tags.map((t) => {
+        const on = active.has(t.id);
+        // 이 태그를 더 고르면 남는 장소 수
+        const n = on ? vis.length : vis.filter((p) => p.tags.includes(t.id)).length;
+        return `<button type="button" class="tag${unescoCls(t.id)}${t.match ? " tv" : ""}" data-tag="${esc(t.id)}" aria-pressed="${on}" ${!on && n === 0 ? "disabled" : ""} title="${esc(t.desc || t.id)}">${esc(t.id)}<span class="n">${n}</span></button>`;
+      }).join("")}
+    </div>`).join("");
+  $("tags").querySelectorAll(".tag").forEach((b) => b.addEventListener("click", () => {
+    const t = b.dataset.tag;
+    active.has(t) ? active.delete(t) : active.add(t);
+    refresh();
+  }));
+  $("btn-clear").hidden = active.size === 0;
+  $("filter-status").innerHTML = active.size
+    ? `<b>${[...active].map(esc).join(" + ")}</b> · 맞는 장소 <b>${vis.length}</b>곳 (나라 ${new Set(vis.map((p) => p.country)).size}개)`
+    : "테마를 고르면 그 테마를 <b>모두</b> 가진 장소만 지도에 남아요.";
+}
+
+// 나라 묶음의 대륙: 장소마다 대륙이 다를 수 있어(예: 미국 하와이) 가장 많은 대륙으로 표시
+function mainContinent(ps) {
+  const n = {};
+  ps.forEach((p) => { n[p.continent] = (n[p.continent] || 0) + 1; });
+  return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+function renderList() {
+  if (!selCountry) { $("list").innerHTML = '<p class="empty">지도에서 나라나 점을 누르면 그 나라의 장소 목록이 보여요.</p>'; return; }
+  const vis = visiblePlaces().filter((p) => p.countryEn === selCountry);
+  if (!vis.length) {
+    const nm = KO[selCountry] || selCountry;
+    $("list").innerHTML = `<p class="empty">${esc(nm)}에는 ${active.size ? "고른 테마에 맞는 " : ""}장소가 없어요.</p>`;
+    return;
+  }
+  const byCountry = {};
+  vis.forEach((p) => (byCountry[p.country] ||= []).push(p));
+  $("list").innerHTML = Object.entries(byCountry).map(([c, ps]) => `
+    <div class="country">
+      <p class="group-title">${esc(mainContinent(ps))} › ${esc(c)} · ${ps.length}곳</p>
+      ${ps.map((p) => `
+        <button type="button" class="place" id="pl-${p.id}" data-id="${p.id}" aria-pressed="${p.id === selected}">
+          <span class="dot${p.kind === "tv" ? " tv" : ""}" aria-hidden="true"></span>
+          <span class="nm">${esc(p.name)}</span>
+          <span class="sub">${p.kind === "tv" ? esc(epSummary(p)) : p.why ? esc(p.why) : "아직 조사 전"}</span>
+        </button>`).join("")}
+    </div>`).join("");
+  $("list").querySelectorAll(".place").forEach((b) => b.addEventListener("click", () => select(b.dataset.id, true)));
+}
+
+// 방송 핀: 목록에 보일 한 줄 요약 (예: 다시갈지도 17회 외 1회)
+const epLabel = (e) => `${e.program} ${e.season ? "시즌" + e.season + " " : ""}${e.no}회`;
+function epSummary(p) {
+  const e = p.episodes[0];
+  const more = p.episodes.length > 1 ? ` 외 ${p.episodes.length - 1}회` : "";
+  return `${epLabel(e)}${more} · ${e.title}`;
+}
+const epItems = (p) => p.episodes.map((e) => `
+    <li><b>${esc(epLabel(e))}</b>${e.date ? ` <span class="date t">${esc(e.date)}</span>` : ""}<br>
+      <span class="t">${esc(e.title)}</span>${e.desc ? `<br><span class="ep-desc">${esc(e.desc)}</span>` : ""}${e.traveler ? `<br>여행자: ${esc(e.traveler)}` : ""}</li>`).join("");
+
+// 방송 핀 카드 (메모 없음): DB의 테마와 소개된 회차
+function renderTvCard(p) {
+  const chips = p.tags.filter((t) => !DATA.programs.includes(t) && t !== MEMO_TAG).map((t) => `<span class="chip${unescoCls(t)}">${esc(t)}</span>`).join("");
+  const eps = epItems(p);
+  $("card").innerHTML = `
+    <div>
+      <div class="crumb">${esc(p.continent)} › ${esc(p.country)}${p.ptype ? " · " + esc(p.ptype) : ""}</div>
+      <h2>${esc(p.name)}</h2>
+    </div>
+    ${chips ? `<div class="chips">${chips}</div>` : ""}
+    ${p.why ? `<p class="why">${esc(p.why)}<span class="badge">Claude 조사</span></p>` : ""}
+    <dl class="meta">
+      ${p.season ? `<dt>추천 시기</dt><dd>${esc(p.season)}</dd>` : ""}
+      ${p.refs.length ? `<dt>근거</dt><dd>${p.refs.map((r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)}</a>`).join("<br>")}</dd>` : ""}
+      <dt>소개된 회차</dt><dd><ul class="eps">${eps}</ul></dd>
+      <dt>출처</dt><dd>${p.sources.map((s) => `<span class="chip">${esc(s)}</span>`).join(" ")} <span class="badge">DB</span></dd>
+    </dl>
+    ${p.why ? "" : `<p class="todo">여행 방송에서 소개한 곳이에요. "왜 좋은지"·추천 시기는 아직 조사하지 않았어요.</p>`}`;
+}
+
+function renderCard() {
+  const p = DATA.places.find((x) => x.id === selected);
+  if (!p) { $("card").innerHTML = '<p class="empty">지도에서 핀이나 목록의 장소를 고르세요.</p>'; return; }
+  if (!p.hasMemo) { renderTvCard(p); return; }
+  // 방송 출처 태그는 아래 '출처' 줄에 이미 보이므로 태그 줄에서는 뺌
+  const chips = p.tags.filter((t) => !DATA.programs.includes(t) && t !== MEMO_TAG).map((t) => `<span class="chip${unescoCls(t)}">${esc(t)}</span>`).join("");
+  const eps = epItems(p);
+  const refs = p.refs.map((r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.label)}</a>`).join("<br>");
+  const links = p.links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join("<br>");
+  const srcs = p.sources.map((s) => `<span class="chip">${esc(s)}</span>`).join(" ");
+  $("card").innerHTML = `
+    <div>
+      <div class="crumb">${esc(p.continent)} › ${esc(p.country)}${p.pinNote ? " · 핀: " + esc(p.pinNote) : ""}</div>
+      <h2>${esc(p.name)}</h2>
+    </div>
+    ${p.why ? `
+      ${chips ? `<div class="chips">${chips}</div>` : ""}
+      <p class="why">${esc(p.why)}<span class="badge">Claude 조사</span></p>
+      <dl class="meta">
+        ${p.season ? `<dt>추천 시기</dt><dd>${esc(p.season)}</dd>` : ""}
+        ${refs ? `<dt>근거</dt><dd>${refs}</dd>` : ""}
+        ${eps ? `<dt>소개된 회차</dt><dd><ul class="eps">${eps}</ul></dd>` : ""}
+        <dt>출처</dt><dd>${srcs || (p.kind !== "tv" ? `<span class="chip">${MEMO_TAG}</span>` : "방송 출처 없음")}</dd>
+        ${links ? `<dt>내 링크</dt><dd>${links}</dd>` : ""}
+      </dl>` : `<p class="todo">아직 테마와 "왜 좋은지"를 조사하지 않은 장소예요.</p>`}
+    <div class="memos">
+      ${p.notes.map((n) => `
+        <div>
+          <p class="memo-h"><b>내 메모 「${esc(n.title)}」</b><span class="date">${esc(n.modified)}</span></p>
+          ${n.shared ? `<p class="memo-h">같은 메모의 다른 핀: ${esc(n.shared)}</p>` : ""}
+          <pre class="memo">${esc(n.text)}</pre>
+        </div>`).join("")}
+    </div>`;
+}
+
+// 나라 이름 위치 지정 (지도 처음 그리기 전에 해야 적용됨)
+// 기본 위치(땅 테두리 상자의 한가운데)가 다른 나라 땅 위나 먼 바다에 찍히는 나라만 그 나라 땅 안으로 옮김
+const LABEL_AT = {
+  "Croatia": [15.9, 45.6],          // 'ㄷ'자 모양 → 보스니아 안에 찍히던 것을 자그레브 부근으로
+  "Lao PDR": [102.8, 19.6],         // 태국 안 → 루앙프라방 부근
+  "Vietnam": [105.85, 21.0],        // 라오스 안 → 하노이 부근
+  "Israel": [34.9, 30.6],           // 팔레스타인 안 → 네게브
+  "Palestine": [35.25, 32.0],       // 이스라엘 안 → 서안지구
+  "Guinea": [-10.5, 10.6],          // 시에라리온 안 → 기니 내륙
+  "Eq. Guinea": [10.5, 1.6],        // 카메룬 안 → 본토(리오무니)
+  "New Zealand": [172.0, -42.5],    // 날짜변경선 때문에 대서양에 찍힘 → 남섬
+  "Fiji": [178.0, -17.8],           // 날짜변경선 때문에 아프리카 서쪽 바다에 찍힘 → 비티레부섬
+  "Chile": [-70.5, -30.0]           // 태평양 먼 바다 → 본토 중부
+};
+(function () {
+  const m = echarts.getMap("world");
+  if (!m) return;
+  m.geoJson.features.forEach((f) => { if (LABEL_AT[f.properties.name]) f.properties.cp = LABEL_AT[f.properties.name]; });
+})();
+
+const chart = echarts.init($("map"), null, { renderer: "canvas" });
+
+function regionStyles(tier) {
+  const vis = visiblePlaces();
+  const lit = new Set(vis.map((p) => p.countryEn));
+  const close = view.zoom >= 6;
+  return Object.keys(KO).map((en) => {
+    const r = { name: KO[en], label: { show: showLabel(en, tier) } };
+    if (false && lit.has(en)) {
+      r.label = { show: close || showLabel(en, tier), color: css("--accent"), fontWeight: 700 };
+    }
+    return r;
+  });
+}
+
+// 세부 지도 (Natural Earth 1:10m, 필리핀·코카서스 지역): 확대할수록 더 많이 표시
+const detailTier = (z) => (z < 6 ? 0 : z < 22 ? 1 : z < 45 ? 2 : 3);
+
+function detailSeries(dt) {
+  if (!DETAIL || dt === 0) return [];
+  const focus = new Set(DATA.places.map((p) => A3[p.country]).filter(Boolean));
+  const water = css("--water"), waterFill = css("--water-fill"), muted = css("--muted");
+  const font = css("--font-body"), halo = css("--land");
+  const out = [];
+  out.push({
+    id: "lakes", type: "custom", coordinateSystem: "geo", silent: true, z: 1,
+    data: DETAIL.lakes.map((l, i) => [i]),
+    renderItem: (params, api) => {
+      const ring = DETAIL.lakes[params.dataIndex][2];
+      return { type: "polygon", shape: { points: ring.map((pt) => api.coord(pt)) }, style: { fill: waterFill, stroke: null, lineWidth: 0 } };
+    }
+  });
+  // 강은 표시하지 않음 (사용자 요청, 2026-11-15)
+  out.push({
+    id: "adminLines", type: "lines", coordinateSystem: "geo", polyline: true, silent: true, z: 2,
+    lineStyle: { color: css("--land-line"), width: 0.6, type: "dashed", opacity: 0.9 },
+    data: DETAIL.adminLines.map((c) => ({ coords: c }))
+  });
+  const admins = DETAIL.admin.filter((a) => dt >= 2 || (dt >= 1 && focus.has(a[3]) && a[4] <= 3));
+  const lakeLabels = dt >= 2 ? DETAIL.lakes.filter((l) => l[0]).map((l) => {
+    const r = l[2]; let x = 0, y = 0; r.forEach((p) => { x += p[0]; y += p[1]; });
+    return { name: l[0], value: [x / r.length, y / r.length], label: { color: water } };
+  }) : [];
+  out.push({
+    id: "adminLabels", type: "scatter", coordinateSystem: "geo", silent: true, symbolSize: 0, z: 3,
+    data: admins.map((a) => ({ name: a[0], value: [a[1], a[2]] })).concat(lakeLabels),
+    label: { show: true, formatter: (d) => d.name, color: muted, fontFamily: font, fontSize: 10, fontStyle: "italic", textBorderColor: halo, textBorderWidth: 2 }
+  });
+  // 일반 도시(점·이름)는 핀과 헷갈려서 표시하지 않음 (사용자 요청, 2026-11-15)
+  return out;
+}
+
+// 핀 크기: 지역 화면(확대 3~14)에서는 보통 크기, 세계 전체로 축소하거나 아주 많이 확대할 때만 조금 작아짐
+// 일반 도시 점(4px)보다 항상 커서 구분되게, 확대해도 줄이지 않음
+function pinSize(isSel, z) {
+  // 선택한 핀도 같은 크기 (사용자 요청: 크기 통일)
+  const base = 8;
+  const min = 5;
+  const k = z < 3 ? Math.sqrt(z / 3) : 1;
+  return Math.max(min, base * k);
+}
+function pinData() {
+  const pinMemo = css("--pin"), pinTv = css("--pin-tv"), ring = css("--pin-ring");
+  // 방송 핀을 먼저 그려서 메모 핀이 위에 오게 함
+  const ps = visiblePlaces().slice().sort((a, b) => (a.kind === "tv" ? 0 : 1) - (b.kind === "tv" ? 0 : 1));
+  return ps.map((p) => {
+    const sel = p.id === selected;
+    // 메모와 방송이 같은 곳도 방송 색으로 표시 (kind는 map_data.json에서 정해짐)
+    const pin = p.kind === "tv" ? pinTv : pinMemo;
+    return {
+      id: p.id, name: p.name, value: [p.lng, p.lat],
+      symbolSize: pinSize(sel, view.zoom),
+      itemStyle: { color: pin, borderColor: ring, borderWidth: 1, shadowBlur: sel ? 8 : 0, shadowColor: pin },
+      label: { color: pin, fontWeight: 700 }
+    };
+  });
+}
+
+function option() {
+  const tier = labelTier(view.zoom);
+  const dt = detailTier(view.zoom);
+  return {
+    backgroundColor: "transparent",
+    // 지도 이동·확대 때 강·호수·경계선이 뒤따라 미끄러지지 않도록 전환 애니메이션을 끔
+    animation: false,
+    tooltip: {
+      trigger: "item",
+      backgroundColor: css("--surface"),
+      borderColor: css("--line"),
+      textStyle: { color: css("--fg"), fontFamily: css("--font-body") },
+      formatter: (p) => {
+        if (p.seriesId !== "pins") return "";
+        const pl = DATA.places.find((x) => x.id === p.data.id);
+        return `<b>${esc(pl.name)}</b> · ${esc(pl.country)}` + (pl.tags.length ? `<br><span style="opacity:.75">${pl.tags.map(esc).join(" · ")}</span>` : "");
+      }
+    },
+    geo: {
+      map: "world",
+      nameMap: KO,
+      roam: true,
+      label: { show: false, color: css("--fg"), fontWeight: 700, fontFamily: css("--font-body"), fontSize: 10, textBorderColor: css("--land"), textBorderWidth: 2 },
+      center: view.center,
+      zoom: view.zoom,
+      scaleLimit: { min: 1, max: 120 },
+      itemStyle: { areaColor: css("--land"), borderColor: css("--land-line"), borderWidth: 0.6 },
+      emphasis: { itemStyle: { areaColor: css("--chip") }, label: { show: true, color: css("--fg") } },
+      regions: regionStyles(tier)
+    },
+    series: detailSeries(dt).concat([{
+      id: "pins",
+      type: "scatter",
+      coordinateSystem: "geo",
+      geoIndex: 0,
+      zlevel: 1, // 나라 이름·세부 지도보다 위 층에 그려서 가려지지 않게 함
+      z: 10,
+      data: pinData(),
+      label: {
+        show: view.zoom >= 6, position: "right", distance: 6,
+        formatter: (d) => d.data.name,
+        color: css("--fg"), fontFamily: css("--font-body"), fontSize: 10, fontWeight: 400,
+        textBorderColor: css("--bg"), textBorderWidth: 3
+      }
+    }])
+  };
+}
+
+// 나라 이름 단계와 세부 지도 단계를 함께 기억해서, 바뀔 때만 다시 그림
+const tierKey = (z) => labelTier(z) + "-" + detailTier(z);
+let shownKey = "";
+function draw() { shownKey = tierKey(view.zoom); chart.setOption(option(), true); }
+
+// 지도를 움직이는 도중에는 설정을 바꾸지 않고, 멈춘 뒤에 한 번만 표시 단계를 바꿈
+let roamTimer = null;
+chart.on("georoam", () => {
+  clearTimeout(roamTimer);
+  roamTimer = setTimeout(() => {
+    const g = chart.getOption().geo[0];
+    view = { center: g.center.slice(), zoom: g.zoom };
+    loadDetailFor(view);
+    if (tierKey(view.zoom) !== shownKey) draw();
+    else chart.setOption({ series: [{ id: "pins", data: pinData() }] });
+  }, 250);
+});
+chart.on("click", (e) => {
+  if (e.seriesId === "pins" && e.data && e.data.id) {
+    const p = DATA.places.find((x) => x.id === e.data.id);
+    selCountry = p.countryEn;
+    select(p.id, false);
+    return;
+  }
+  if (e.componentType === "geo" && e.name) {
+    selCountry = EN_OF[e.name] || e.name;
+    const first = visiblePlaces().find((p) => p.countryEn === selCountry);
+    selected = first ? first.id : null;
+    renderList();
+    renderCard();
+    draw();
+  }
+});
+
+function select(id, fromList) {
+  selected = id;
+  renderList();
+  renderCard();
+  draw();
+  if (fromList) { const b = $("pl-" + id); if (b) b.focus(); }
+}
+
+function refresh() {
+  const inCountry = selCountry ? visiblePlaces().filter((p) => p.countryEn === selCountry) : [];
+  if (!inCountry.some((p) => p.id === selected)) selected = inCountry[0] ? inCountry[0].id : null;
+  renderTags();
+  renderList();
+  renderCard();
+  draw();
+}
+
+$("btn-clear").addEventListener("click", () => { active.clear(); refresh(); });
+
+// ── 나라·장소 찾기: 글자 일부만 맞아도 찾고(테마 필터와 상관없이 전체에서), 고르면 지도를 그곳으로 이동 ──
+const norm = (s) => String(s || "").toLowerCase().replace(/\s+/g, "");
+// 나라의 가장 큰 땅덩어리 범위 [서, 남, 동, 북] (world.js 경계 기준)
+function countryBox(en) {
+  const map = echarts.getMap("world");
+  const f = map && map.geoJson.features.find((x) => x.properties.name === en);
+  if (!f) return null;
+  const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+  let best = null, bestArea = -1;
+  polys.forEach((poly) => {
+    const ring = poly[0];
+    let w = 180, s = 90, e = -180, n = -90;
+    ring.forEach(([x, y]) => { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); });
+    const area = (e - w) * (n - s);
+    if (area > bestArea) { bestArea = area; best = [w, s, e, n]; }
+  });
+  return best;
+}
+// 범위가 지도에 들어오는 확대 배율 (세계 전체가 배율 1)
+function zoomFor(box) {
+  const lonSpan = Math.max(box[2] - box[0], 0.5), latSpan = Math.max(box[3] - box[1], 0.5);
+  return Math.min(60, Math.max(1, 0.7 * Math.min(360 / lonSpan, 170 / latSpan)));
+}
+// 찾은 장소가 테마 필터에 가려 있으면 필터를 풀어 보이게 함
+function ensureVisible(ids) {
+  if (active.size && !visiblePlaces().some((p) => ids.includes(p.id))) { active.clear(); renderTags(); }
+}
+function goCountry(en) {
+  const ps = DATA.places.filter((p) => p.countryEn === en);
+  ensureVisible(ps.map((p) => p.id));
+  let box = countryBox(en);
+  if (!box && ps.length) box = [Math.min(...ps.map((p) => p.lng)), Math.min(...ps.map((p) => p.lat)), Math.max(...ps.map((p) => p.lng)), Math.max(...ps.map((p) => p.lat))];
+  if (box) { view = { center: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], zoom: zoomFor(box) }; loadDetailFor(view); }
+  selCountry = en;
+  const first = visiblePlaces().find((p) => p.countryEn === en);
+  selected = first ? first.id : null;
+  renderList(); renderCard(); draw();
+}
+function goPlace(id) {
+  const p = DATA.places.find((x) => x.id === id);
+  if (!p) return;
+  ensureVisible([id]);
+  view = { center: [p.lng, p.lat], zoom: 20 };
+  loadDetailFor(view);
+  selCountry = p.countryEn;
+  select(id, false);
+  const b = $("pl-" + id); if (b) b.scrollIntoView({ block: "nearest" });
+}
+function searchResults(q) {
+  const k = norm(q);
+  if (!k) return [];
+  const countries = new Map();
+  DATA.places.forEach((p) => {
+    const ko = KO[p.countryEn] || p.country;
+    if (!countries.has(p.countryEn) && (norm(ko).includes(k) || norm(p.country).includes(k) || norm(p.countryEn).includes(k)))
+      countries.set(p.countryEn, { type: "country", en: p.countryEn, label: ko, n: DATA.places.filter((x) => x.countryEn === p.countryEn).length });
+  });
+  const places = DATA.places.filter((p) => norm(p.name).includes(k))
+    .map((p) => ({ type: "place", id: p.id, label: p.name, sub: KO[p.countryEn] || p.country }));
+  // 회차 제목(episodes.title)에 맞는 회차의 장소를 장소별로 나열
+  const eps = [];
+  DATA.places.forEach((p) => (p.episodes || []).forEach((e) => {
+    if (e.title && norm(e.title).includes(k)) eps.push({ type: "place", ep: true, id: p.id, label: p.name, sub: `${epLabel(e)} · ${e.title}` });
+  }));
+  return [...countries.values(), ...places, ...eps].slice(0, 50);
+}
+let qList = [];
+function renderSearch() {
+  const q = $("q").value;
+  const box = $("q-results");
+  qList = searchResults(q);
+  if (!q.trim()) { box.hidden = true; return; }
+  box.innerHTML = qList.length
+    ? qList.map((r, i) => `<li><button type="button" data-i="${i}" class="${i === 0 ? "on" : ""}">
+        <span>${esc(r.label)}</span><span class="k">${r.type === "country" ? `나라 · ${r.n}곳` : `${r.ep ? "회차" : "장소"} · ${esc(r.sub)}`}</span></button></li>`).join("")
+    : '<li class="none">찾는 나라, 장소, 회차가 없어요.</li>';
+  box.hidden = false;
+  box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => pickResult(qList[+b.dataset.i])));
+}
+function pickResult(r) {
+  if (!r) return;
+  $("q").value = r.label;
+  $("q-results").hidden = true;
+  r.type === "country" ? goCountry(r.en) : goPlace(r.id);
+}
+$("q").addEventListener("input", renderSearch);
+$("q").addEventListener("focus", renderSearch);
+$("q").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); pickResult(qList[0]); }
+  if (e.key === "Escape") $("q-results").hidden = true;
+});
+document.addEventListener("click", (e) => { if (!e.target.closest(".search")) $("q-results").hidden = true; });
+$("maptools").innerHTML = REGION_VIEWS.map((r, i) => `<button type="button" data-i="${i}">${esc(r.label)}</button>`).join("");
+$("maptools").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  const r = REGION_VIEWS[+b.dataset.i]; view = { center: r.center.slice(), zoom: r.zoom }; loadDetailFor(view); draw();
+}));
+
+window.addEventListener("resize", () => chart.resize());
+try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw); } catch (e) {}
+new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+draw();
+
+// 장소 데이터: DB(worldtour)에서 tools\build_map_data.ps1로 만든 map_data.json 하나만 불러옴
+// 세부 지도 데이터는 페이지와 함께 올린 지역 파일에서 따로 불러옴
+fetch("map_data.json")
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((d) => {
+    // 출처 태그: 프로그램 이름 그대로 태그로 붙임
+    d.places.forEach((p) => p.sources.forEach((s) => { if (!p.tags.includes(s)) p.tags.push(s); }));
+    // 메모 출처 태그: 방송에 안 나오고 메모에만 있는 곳(빨간 핀)
+    d.places.forEach((p) => { if (p.kind !== "tv" && !p.tags.includes(MEMO_TAG)) p.tags.push(MEMO_TAG); });
+    d.tags = TAG_DEFS.concat(d.programs.map((pg) => ({ id: pg, group: "방송 출처", match: true, desc: `「${pg}」에 나온 곳 (DB 기준)` })),
+      [{ id: MEMO_TAG, group: "방송 출처", match: true, desc: "방송에 안 나오고 내 메모에만 있는 곳" }]);
+    $("pg-list").textContent = `DB 기준: ${d.programs.join(", ")}`;
+    DATA = d;
+    selected = null;
+    renderStats();
+    refresh();
+  })
+  .catch((e) => { $("card").innerHTML = `<p class="empty">장소 정보를 불러오지 못했어요 (${esc(e.message)}). 새로고침해 보세요.</p>`; });
+
+// 세부 지도: 확대(6 이상)한 화면 중심이 들어 있는 지역 파일만 한 번씩 불러와 합침
+const loadedDetail = new Set();
+function loadDetailFor(v) {
+  if (v.zoom < 6) return;
+  const [x, y] = v.center;
+  DETAIL_FILES.forEach((d) => {
+    const [w, s, e, n] = d.bbox;
+    if (loadedDetail.has(d.file) || x < w || x > e || y < s || y > n) return;
+    loadedDetail.add(d.file);
+    fetch(d.file).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((p) => {
+      if (!p) { loadedDetail.delete(d.file); return; }
+      if (!DETAIL) DETAIL = { cities: [], admin: [], adminLines: [], rivers: [], lakes: [] };
+      Object.keys(DETAIL).forEach((k) => DETAIL[k].push(...(p[k] || [])));
+      draw();
+    });
+  });
+}
+loadDetailFor(view);
+</script>
+</html>
