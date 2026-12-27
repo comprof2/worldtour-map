@@ -194,7 +194,7 @@ aside { display: grid; gap: 12px; min-width: 0; }
     <div class="mapbox">
       <div id="map" role="img" aria-label="가고 싶은 곳이 핀으로 표시된 세계 지도"></div>
       <div class="maptools" id="maptools"></div>
-      <div class="mapnote">확대할수록 도·호수가 더 보여요 · 세부 지도: Natural Earth</div>
+      <div class="mapnote">확대할수록 도·호수가 더 보여요 · 세부 지도: Natural Earth · 알라니아 해안선: © OpenStreetMap contributors</div>
     </div>
 
     <aside>
@@ -286,6 +286,11 @@ const DETAIL_FILES = [
   { file: "detail_seasia.json", bbox: [92, -11, 130, 24] },
   { file: "detail_caucasus.json", bbox: [37, 37, 52, 45] },
   { file: "detail_europe.json", bbox: [-10.5, 35, 30, 61.5] }
+];
+// 정밀 해안선(OpenStreetMap): 아주 많이 확대(COAST_ZOOM 이상)하고 화면 중심이 범위 안일 때만 불러와서, 간단한 배경 해안선 위에 덮어 그림
+const COAST_ZOOM = 1200;
+const COAST_FILES = [
+  { file: "detail_coast_alanya.json", bbox: [31.8, 36.4, 32.16, 36.7] }
 ];
 const A3 = { "필리핀": "PHL", "베트남": "VNM", "태국": "THA", "인도네시아": "IDN", "말레이시아": "MYS", "라오스": "LAO", "캄보디아": "KHM",
   "조지아": "GEO", "아르메니아": "ARM", "아제르바이잔": "AZE",
@@ -542,6 +547,29 @@ function detailSeries(dt) {
   return out;
 }
 
+// 정밀 해안선: 범위를 바다색으로 덮고 그 위에 육지와 해안선을 그림
+const COASTS = [];
+function coastSeries() {
+  if (!COASTS.length || view.zoom < COAST_ZOOM) return [];
+  const ocean = css("--ocean"), land = css("--land"), line = css("--land-line");
+  return [{
+    id: "coast", type: "custom", coordinateSystem: "geo", silent: true, z: 1,
+    data: COASTS.map((c, i) => [i]),
+    renderItem: (params, api) => {
+      const c = COASTS[params.dataIndex];
+      const [w, s, e, n] = c.box;
+      const px = (pts) => pts.map((p) => api.coord(p));
+      const poly = (pts, fill) => ({ type: "polygon", shape: { points: px(pts) }, style: { fill, stroke: null, lineWidth: 0 } });
+      const edge = (pts) => ({ type: "polyline", shape: { points: px(pts) }, style: { fill: null, stroke: line, lineWidth: 0.6 } });
+      return { type: "group", children: [
+        poly([[w, s], [e, s], [e, n], [w, n]], ocean),
+        poly(c.coast.concat([[e, n], [w, n]]), land), edge(c.coast),
+        ...c.islands.flatMap((r) => [poly(r, land), edge(r)])
+      ] };
+    }
+  }];
+}
+
 // 핀 크기: 지역 화면(확대 3~14)에서는 보통 크기, 세계 전체로 축소하거나 아주 많이 확대할 때만 조금 작아짐
 // 일반 도시 점(4px)보다 항상 커서 구분되게, 확대해도 줄이지 않음
 function pinSize(isSel, z) {
@@ -593,12 +621,12 @@ function option() {
       label: { show: false, color: css("--fg"), fontWeight: 700, fontFamily: css("--font-body"), fontSize: 10, textBorderColor: css("--land"), textBorderWidth: 2 },
       center: view.center,
       zoom: view.zoom,
-      scaleLimit: { min: 1, max: 120 },
+      scaleLimit: { min: 1, max: 6000 },
       itemStyle: { areaColor: css("--land"), borderColor: css("--land-line"), borderWidth: 0.6 },
       emphasis: { itemStyle: { areaColor: css("--chip") }, label: { show: true, color: css("--fg") } },
       regions: regionStyles(tier)
     },
-    series: detailSeries(dt).concat([{
+    series: detailSeries(dt).concat(coastSeries(), [{
       id: "pins",
       type: "scatter",
       coordinateSystem: "geo",
@@ -617,7 +645,7 @@ function option() {
 }
 
 // 나라 이름 단계와 세부 지도 단계를 함께 기억해서, 바뀔 때만 다시 그림
-const tierKey = (z) => labelTier(z) + "-" + detailTier(z);
+const tierKey = (z) => labelTier(z) + "-" + detailTier(z) + "-" + (z >= COAST_ZOOM);
 let shownKey = "";
 function draw() { shownKey = tierKey(view.zoom); chart.setOption(option(), true); }
 
@@ -796,6 +824,16 @@ const loadedDetail = new Set();
 function loadDetailFor(v) {
   if (v.zoom < 6) return;
   const [x, y] = v.center;
+  if (v.zoom >= COAST_ZOOM) COAST_FILES.forEach((d) => {
+    const [w, s, e, n] = d.bbox;
+    if (loadedDetail.has(d.file) || x < w || x > e || y < s || y > n) return;
+    loadedDetail.add(d.file);
+    fetch(d.file).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((c) => {
+      if (!c) { loadedDetail.delete(d.file); return; }
+      COASTS.push(c);
+      draw();
+    });
+  });
   DETAIL_FILES.forEach((d) => {
     const [w, s, e, n] = d.bbox;
     if (loadedDetail.has(d.file) || x < w || x > e || y < s || y > n) return;
